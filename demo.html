@@ -35,6 +35,9 @@
     .screen .bar span { width: 11px; height: 11px; border-radius: 50%; background: #F87171; }
     .screen .bar span:nth-child(2) { background: #FBBF24; } .screen .bar span:nth-child(3) { background: #34D399; }
     .screen iframe { width: 100%; height: 799px; border: 0; display: block; }
+    .d-switch { display: inline-flex; gap: 4px; background: rgba(255,255,255,.1); padding: 4px; border-radius: 999px; }
+    .d-switch button { border: 0; background: none; color: rgba(255,255,255,.8); font-size: 13.5px; font-weight: 600; padding: 6px 14px; border-radius: 999px; }
+    .d-switch button[aria-selected=true] { background: #fff; color: #073F40; }
     @media (max-width: 1100px) {
       .d-intro, .d-stage { grid-template-columns: 1fr; }
       .d-col.ph { justify-self: center; }
@@ -69,14 +72,21 @@
       <div class="phone"><iframe src="index.html" title="patient" loading="eager"></iframe></div>
     </div>
     <div class="d-col">
-      <h2><span data-i18n="p_staff"></span><a href="staff.html" target="_blank" rel="noopener"><span data-i18n="p_open"></span></a></h2>
-      <div class="screen"><div class="bar" aria-hidden="true"><span></span><span></span><span></span></div><iframe src="staff.html" title="reception"></iframe></div>
+      <h2><span class="d-switch" role="tablist"><button type="button" role="tab" data-src="staff.html" aria-selected="true" data-i18n="p_staff"></button><button type="button" role="tab" data-src="system.html" aria-selected="false" data-i18n="x_title"></button></span><a id="openRight" href="staff.html" target="_blank" rel="noopener"><span data-i18n="p_open"></span></a></h2>
+      <div class="screen"><div class="bar" aria-hidden="true"><span></span><span></span><span></span></div><iframe id="right" src="staff.html" title="reception"></iframe></div>
     </div>
   </main>
   <script src="assets/config.js"></script>
   <script src="assets/i18n.js"></script>
+  <script src="assets/i18n-sys.js"></script>
   <script src="assets/core.js"></script>
   <script>
+    // right side: the simple reception screen or the full management system
+    document.querySelectorAll('.d-switch button').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('.d-switch button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+      document.getElementById('right').src = b.dataset.src;
+      document.getElementById('openRight').href = b.dataset.src;
+    }));
     document.getElementById('logo').innerHTML = '<img src="' + APP.brand.logoIcon + '" alt="" width="40" height="40">';
     Q.langButton(document.getElementById('langBtn'));
     Q.applyLang();
