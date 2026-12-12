@@ -4,7 +4,7 @@
 (function () {
   const { Store, L, t, ref } = Q;
 
-  const SEED_V = 4;
+  const SEED_V = 5;
   const SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30'];
   const DAYS_AHEAD = 14;
   const pad = n => String(n).padStart(2, '0');
@@ -124,6 +124,7 @@
     Store.set('wallets', wallets);
     Store.set('vouchers', vouchers);
     Store.set('alerts', fresh);
+    seedContent(now);
     Store.set('vcf_saves', 84);
     Store.set('seeded', SEED_V);
   }
@@ -193,12 +194,6 @@
     const first = !Store.get('wallets', {})[phone];
     Store.set('me', { name, phone });
     if (first) earn(phone, name, RW().welcome, 'welcome');
-    // demo: give the new patient one upcoming visit on Dr Khalid's full day, so "cancel" can be tried
-    // straight away and the waiting list refills it
-    if (!mine(phone).some(a => isActive(a) && when(a) > Date.now())) {
-      const all = appts(), x = all.filter(a => a.full && isActive(a) && when(a) > Date.now()).sort((a, b) => when(a) - when(b))[0];
-      if (x) { Object.assign(x, { name, phone, by: 'portal', demoMine: true }); save(all); }
-    }
     if (first) alert('new_user', { phone, name });
     return me();
   }
@@ -291,12 +286,86 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
+  /* ---------- content: articles, what's new, Alsafa Wednesday ---------- */
+  const C = () => APP.content || { articles: [], news: [], weeks: [], asks: [] };
+  function seedContent(now) {
+    const r = rng(20261212), D = 864e5;
+    Store.set('articles', C().articles.map(a => ({ id: a.id, t: now - a.days * D, views: 120 + Math.floor(r() * 780), hidden: false })));
+    Store.set('news', C().news.map(n => ({ id: n.id, t: now - n.days * D, views: 60 + Math.floor(r() * 400), hidden: false, until: n.until ? now + n.until * D : null })));
+    Store.set('wq', C().weeks.map(w => ({ id: w.id, votes: w.votes.slice() })));
+    Store.set('wq_asks', C().asks.map((x, i) => ({ id: 'Q-' + (700 + i), t: now - x.h * 3600e3, name: x.name, phone: null, q: x.q, status: 'new', seed: true })));
+    Store.set('wq_mine', {});
+  }
+  // an article or news item is either one of the samples (text in content.js) or one reception wrote (text stored here)
+  function articles(all) {
+    const base = Object.fromEntries(C().articles.map(a => [a.id, a]));
+    return Store.get('articles', []).map(x => Object.assign({}, base[x.id] || {}, x)).filter(x => all || !x.hidden).sort((a, b) => b.t - a.t);
+  }
+  const article = id => articles(true).find(a => a.id === id);
+  function addArticle(o) {
+    const words = (o.body || '').split(/\s+/).filter(Boolean).length;
+    const x = { id: ref('AR'), t: Date.now(), views: 0, hidden: false, mine: true, cat: o.cat, doc: null, icon: 'book', mins: Math.max(1, Math.round(words / 160)),
+      title: o.title, sum: o.sum, body: o.body.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean).map(p => ['p', p]) };
+    Store.push('articles', x); return x;
+  }
+  function patch(key, id, fn) { const all = Store.get(key, []), x = all.find(v => v.id === id); if (x) { fn(x); Store.set(key, all); } return x; }
+  const toggleArticle = id => patch('articles', id, x => { x.hidden = !x.hidden; });
+  const removeArticle = id => Store.set('articles', Store.get('articles', []).filter(x => x.id !== id));
+  const readArticle = id => patch('articles', id, x => { x.views = (x.views || 0) + 1; });
+
+  function news(all) {
+    const base = Object.fromEntries(C().news.map(n => [n.id, n]));
+    return Store.get('news', []).map(x => Object.assign({}, base[x.id] || {}, x)).filter(x => all || !x.hidden).sort((a, b) => b.t - a.t);
+  }
+  function addNews(o) {
+    const x = { id: ref('NW'), t: Date.now(), views: 0, hidden: false, mine: true, type: o.type, icon: { offer: 'tag', doctor: 'steth', notice: 'megaphone' }[o.type] || 'sparkle',
+      title: o.title, text: o.text, until: o.until || null };
+    Store.push('news', x); return x;
+  }
+  const toggleNews = id => patch('news', id, x => { x.hidden = !x.hidden; });
+  const removeNews = id => Store.set('news', Store.get('news', []).filter(x => x.id !== id));
+  const seeNews = id => patch('news', id, x => { x.views = (x.views || 0) + 1; });
+
+  // Alsafa Wednesday: a new question goes up every Wednesday
+  function lastWed() { const d = today(); d.setDate(d.getDate() - ((d.getDay() - 3 + 7) % 7)); return d; }
+  const nextWed = () => addDays(lastWed(), 7);
+  function weeks() {
+    const live = Object.fromEntries(Store.get('wq', []).map(w => [w.id, w])), w0 = lastWed();
+    return C().weeks.map((w, i) => Object.assign({}, w, live[w.id] || {}, { date: addDays(w0, -7 * i).getTime(), current: i === 0 }));
+  }
+  const myVote = id => Store.get('wq_mine', {})[id];
+  function vote(id, opt) {
+    if (myVote(id) != null) return null;
+    const all = Store.get('wq', []), w = all.find(x => x.id === id); if (!w) return null;
+    w.votes[opt] = (w.votes[opt] || 0) + 1; Store.set('wq', all);
+    const mineAll = Store.get('wq_mine', {}); mineAll[id] = opt; Store.set('wq_mine', mineAll);
+    const m = me(); let pts = 0;
+    if (m && RW().perWeekly) { earn(m.phone, m.name, RW().perWeekly, 'weekly', { week: id }); pts = RW().perWeekly; }
+    alert('vote', { week: id, opt, name: m ? m.name : null, phone: m ? m.phone : null, ok: opt === (C().weeks.find(x => x.id === id) || {}).correct });
+    return { pts };
+  }
+  const asks = () => Store.get('wq_asks', []);
+  function ask(q) {
+    const m = me();
+    const x = { id: ref('Q'), t: Date.now(), name: m ? m.name : null, phone: m ? m.phone : null, q, status: 'new' };
+    Store.push('wq_asks', x); alert('ask', { ask: x.id });
+    return x;
+  }
+  function chooseAsk(id) {
+    const all = asks(); all.forEach(x => { if (x.status === 'chosen') x.status = 'new'; });
+    const x = all.find(v => v.id === id); if (x) x.status = 'chosen';
+    Store.set('wq_asks', all); return x;
+  }
+  const removeAsk = id => Store.set('wq_asks', asks().filter(x => x.id !== id));
+
   function contactSaved() { Store.set('vcf_saves', Store.get('vcf_saves', 0) + 1); alert('vcf', {}); }
   function reset() { Store.clear(); seed(); }
 
   window.BK = { SLOTS, dkey, parseKey, today, addDays, when, isActive, pname, branch, days, slots, freeCount, nextFree,
     appts, byId, book, cancel, remove, joinWait, mine, me, signIn, signOut,
     wallets, wallet, reward, earn, nextReward, redeem, myVouchers, useVoucher,
-    ratings, rate, claim, markGoogle, vcard, ics, download, contactSaved, reset, seed };
+    ratings, rate, claim, markGoogle, vcard, ics, download, contactSaved, reset, seed,
+    articles, article, addArticle, toggleArticle, removeArticle, readArticle, news, addNews, toggleNews, removeNews, seeNews,
+    lastWed, nextWed, weeks, myVote, vote, asks, ask, chooseAsk, removeAsk };
   seed();
 })();

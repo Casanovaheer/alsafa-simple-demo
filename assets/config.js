@@ -26,6 +26,7 @@ window.APP = {
     perRating: 100,
     perVisit: 50,
     welcome: 150,
+    perWeekly: 20,     // for answering the "Alsafa Wednesday" question
     googleTap: 0,      // no points for the Google button (Google does not allow paid reviews)
     voucherDays: 60,
     prefix: 'SAFA',

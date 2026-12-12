@@ -1,9 +1,10 @@
-/* Reception page: live cancellations with auto refill, ratings, points and vouchers. */
+/* Reception page: Alsafa Wednesday, articles, what's new, ratings, points and vouchers. */
 (function () {
   const { Store, L, t, esc, icon, avatar, fmt, slot, ago, num, toast, sheet, doctor } = Q;
   const root = document.getElementById('root');
-  let tab = Store.get('s_tab', 'appts');
-  let day = BK.dkey(BK.today()), docF = 'all';
+  const TABS = ['wed', 'articles', 'news', 'ratings', 'points', 'patients'];
+  let tab = Store.get('s_tab', 'wed');
+  if (!TABS.includes(tab)) tab = 'wed';
   let seenAlert = (Store.get('alerts', [])[0] || {}).id || null;
   let flash = null;
 
@@ -17,31 +18,18 @@
 
   /* ---------- one list of events for the bell and the live feed ---------- */
   function items() {
-    const A = BK.appts(), byId = id => A.find(a => a.id === id);
     const list = Store.get('alerts', []).map(al => {
-      const a = al.appt ? byId(al.appt) : null, doc = a ? doctor(a.doctor) : null;
-      const when = a ? dayShort(a.date) + ' · ' + slot(a.time) : '';
-      const toDay = a ? { tab: 'appts', day: a.date } : { tab: 'appts' };
-      if ((al.type === 'cancel' || al.type === 'staff_cancel') && a) {
-        const f = al.filled ? byId(al.filled) : null;
-        return Object.assign({ id: al.id, t: al.t, kind: 'bad', ic: 'calx', txt: t(al.type === 'cancel' ? 'f_cancel' : 'f_staff_cancel', { n: pn(a), d: L(doc.name), w: when }) + (al.reason ? ' · ' + t('r_' + al.reason) : ''),
-          sub: f ? t('f_refill', { n: pn(f) }) : t('f_free'), refill: !!f }, toDay);
-      }
-      if (al.type === 'book' && a) return Object.assign({ id: al.id, t: al.t, kind: 'ok', ic: 'calcheck', txt: t('f_book', { n: pn(a), d: L(doc.name), w: when }) }, toDay);
-      if (al.type === 'wait') { const w = Store.get('waitlist', []).find(x => x.id === al.wait); return w ? { id: al.id, t: al.t, kind: 'violet', ic: 'bell', tab: 'appts', txt: t('f_wait', { n: pn(w), d: L(doctor(w.doctor).name) }) } : null; }
       if (al.type === 'rating') { const r = BK.ratings().find(x => x.id === al.rating); return r ? { id: al.id, t: al.t, kind: 'amber', ic: 'star', tab: 'ratings', txt: t('f_rating', { s: r.stars, n: pn(r) }), sub: r.pts ? t('f_pts', { n: r.pts }) : '' } : null; }
       if (al.type === 'google') return { id: al.id, t: al.t, kind: 'teal', ic: 'google', tab: 'ratings', txt: t('f_google') };
       if (al.type === 'redeem') { const rw = BK.reward(al.reward); return { id: al.id, t: al.t, kind: 'amber', ic: 'gift', tab: 'points', txt: t('f_redeem', { n: al.name ? BK.pname(al) : '', r: L(rw.title) }), sub: al.code }; }
       if (al.type === 'vcf') return { id: al.id, t: al.t, kind: 'violet', ic: 'contact', txt: t('f_vcf') };
       if (al.type === 'new_user') return { id: al.id, t: al.t, kind: 'teal', ic: 'userplus', cat: 'user', pt: al.phone, tab: 'patients', txt: t('f_new_user', { n: BK.pname(al) }), sub: t('f_new_user_sub', { n: APP.rewards.welcome }) };
+      if (al.type === 'ask') { const q = BK.asks().find(x => x.id === al.ask); return q ? { id: al.id, t: al.t, kind: 'violet', ic: 'help', tab: 'wed', txt: t('f_ask', { n: pn(q) }), sub: '«' + L(q.q) + '»' } : null; }
+      if (al.type === 'vote') return { id: al.id, t: al.t, kind: al.ok ? 'ok' : 'teal', ic: 'help', tab: 'wed', txt: t('f_vote', { n: al.name ? BK.pname(al) : t('s_guest') }), sub: al.ok ? t('f_vote_ok') : t('f_vote_bad') };
       return null;
     }).filter(Boolean);
     // history from the seeded data, so the list is never empty
-    const told = new Set(Store.get('alerts', []).map(al => al.appt).filter(Boolean));
-    A.filter(a => a.status === 'cancelled' && a.seed && !told.has(a.id)).forEach(a => {
-      const f = a.refilledBy ? byId(a.refilledBy) : null;
-      list.push({ id: a.id, t: a.cancelledAt, kind: 'bad', ic: 'calx', tab: 'appts', day: a.date, refill: !!f, txt: t(a.cancelledBy === 'staff' ? 'f_staff_cancel' : 'f_cancel', { n: pn(a), d: L(doctor(a.doctor).name), w: dayShort(a.date) + ' · ' + slot(a.time) }), sub: f ? t('f_refill', { n: pn(f) }) : t('f_free') });
-    });
+    BK.asks().filter(q => q.seed).slice(0, 3).forEach(q => list.push({ id: q.id, t: q.t, kind: 'violet', ic: 'help', tab: 'wed', txt: t('f_ask', { n: pn(q) }), sub: '«' + L(q.q) + '»' }));
     BK.ratings().filter(r => r.seed).slice(0, 4).forEach(r => list.push({ id: r.id, t: r.t, kind: 'amber', ic: 'star', tab: 'ratings', txt: t('f_rating', { s: r.stars, n: pn(r) }), sub: r.pts ? t('f_pts', { n: r.pts }) : '' }));
     return list.sort((x, y) => y.t - x.t).slice(0, 40);
   }
@@ -114,7 +102,7 @@
       if (b.dataset.nid) {
         const x = items().find(i => i.id === b.dataset.nid);
         markRead([b.dataset.nid]); closePanel();
-        if (x && x.tab) { tab = x.tab; Store.set('s_tab', tab); if (x.day) day = x.day; flash = x.id; }
+        if (x && x.tab) { tab = x.tab; Store.set('s_tab', tab); flash = x.id; }
         render(); paintBell();
         if (x && x.pt) setTimeout(() => profile(x.pt), 120);
         clearTimeout(onChange.tm); onChange.tm = setTimeout(() => { flash = null; }, 4000);
@@ -127,57 +115,93 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { closePanel(); bell.focus(); } });
   function ring() { bell.classList.remove('ring'); void bell.offsetWidth; bell.classList.add('ring'); }
 
-  /* ---------- the three headline cards ---------- */
+  /* ---------- the four headline cards ---------- */
   function summary() {
-    const A = BK.appts(), wk = now() - 7 * 24 * H;
-    const cx = A.filter(a => a.status === 'cancelled' && a.cancelledAt > wk), refilled = cx.filter(a => a.refilledBy).length;
+    const w = BK.weeks()[0], votes = w ? w.votes.reduce((a, b) => a + b, 0) : 0, fresh = BK.asks().filter(q => q.status === 'new').length;
     const R = BK.ratings(), avg = R.length ? (R.reduce((s, r) => s + r.stars, 0) / R.length) : 0, g = R.filter(r => r.google).length;
+    const A = BK.articles(), N = BK.news(), reads = A.reduce((s, a) => s + (a.views || 0), 0) + N.reduce((s, n) => s + (n.views || 0), 0);
     const saves = Store.get('vcf_saves', 0);
-    const card = (cls, ic, n, title, big, sub, tb) => '<' + (tb ? 'button type="button" data-tab="' + tb + '"' : 'div') + ' class="sum ' + cls + (tb === tab ? ' on' : '') + '"><span class="sum-ic">' + icon(ic) + '</span><div><small>' + esc(t('step', { n })) + ' · ' + esc(title) + '</small><b>' + big + '</b><span>' + esc(sub) + '</span></div></' + (tb ? 'button' : 'div') + '>';
+    const card = (cls, ic, title, big, sub, tb) => '<' + (tb ? 'button type="button" data-tab="' + tb + '"' : 'div') + ' class="sum ' + cls + (tb === tab ? ' on' : '') + '"><span class="sum-ic">' + icon(ic) + '</span><div><small>' + esc(title) + '</small><b>' + big + '</b><span>' + esc(sub) + '</span></div></' + (tb ? 'button' : 'div') + '>';
     return '<section class="sums">' +
-      card('s1', 'calx', 1, t('s_f1'), num(cx.length) + ' <em>' + esc(t('s_cx_wk')) + '</em>', t('s_refilled', { n: refilled }), 'appts') +
-      card('s2', 'star', 2, t('s_f2'), avg.toFixed(1) + ' <em>★ · ' + esc(t('s_n_ratings', { n: R.length })) + '</em>', t('s_google_n', { n: g }), 'ratings') +
-      card('s3', 'contact', 3, t('s_f3'), num(saves) + ' <em>' + esc(t('s_saves')) + '</em>', t('s_saves_d'), null) +
+      card('s1', 'help', t('s_f_wed'), num(votes) + ' <em>' + esc(t('s_wed_votes')) + '</em>', t('s_wed_asks', { n: fresh }), 'wed') +
+      card('s4', 'book', t('s_f_content'), num(reads) + ' <em>' + esc(t('s_reads')) + '</em>', t('s_content_n', { a: A.length, n: N.length }), 'articles') +
+      card('s2', 'star', t('s_f2'), avg.toFixed(1) + ' <em>★ · ' + esc(t('s_n_ratings', { n: R.length })) + '</em>', t('s_google_n', { n: g }), 'ratings') +
+      card('s3', 'contact', t('s_f3'), num(saves) + ' <em>' + esc(t('s_saves')) + '</em>', t('s_saves_d'), null) +
       '</section>';
   }
+  const kpi = (label, n, ic, key, raw) => '<button type="button" class="kpi" data-kpi="' + key + '"><span class="kpi-ic">' + icon(ic) + '</span><b>' + (raw != null ? raw : num(n)) + '</b><small>' + esc(label) + '</small><span class="kpi-more">' + esc(t('k_more')) + icon('chevron', 'sm chev') + '</span></button>';
+  // a number card that does not open a list
+  const stat = (label, n, ic, raw) => '<div class="kpi still"><span class="kpi-ic">' + icon(ic) + '</span><b>' + (raw != null ? raw : num(n)) + '</b><small>' + esc(label) + '</small></div>';
 
-  /* ---------- tab: appointments ---------- */
-  const srcChip = a => '<span class="chip ' + (a.by === 'waitlist' ? 'violet' : a.by === 'staff' ? 'mute' : 'teal') + '">' + esc(t('src_' + a.by)) + '</span>';
-  function apptsTab() {
-    const A = BK.appts(), today = BK.dkey(BK.today());
-    const todayActive = A.filter(a => a.date === today && BK.isActive(a)).length;
-    const wl = Store.get('waitlist', []).filter(w => w.status === 'waiting');
-    const days = []; for (let i = 0; i < 7; i++) days.push(BK.dkey(BK.addDays(BK.today(), i)));
-    const rows = A.filter(a => a.date === day && (docF === 'all' || a.doctor === docF) && a.status !== 'done').sort((a, b) => a.time.localeCompare(b.time) || (a.status === 'cancelled') - (b.status === 'cancelled'));
-    let h = '<div class="kpis">' +
-      kpi(t('k_today'), todayActive, 'calendar', 'today') + kpi(t('k_cx_today'), A.filter(a => a.status === 'cancelled' && a.cancelledAt > BK.today().getTime()).length, 'calx', 'cx_today') +
-      kpi(t('k_refill'), A.filter(a => a.status === 'cancelled' && a.refilledBy).length, 'repeat', 'refill') + kpi(t('k_wait'), wl.length, 'users', 'wait') + '</div>';
-    h += '<p class="explain">' + icon('repeat', 'sm') + esc(t('s_explain')) + '</p>';
-    h += '<div class="tbl-tools"><div class="seg scroll" role="tablist">' + days.map(k => '<button type="button" role="tab" aria-selected="' + (k === day) + '" data-day="' + k + '">' + esc(dayShort(k)) + '</button>').join('') + '</div>' +
-      '<label class="sel"><span class="sr">' + esc(t('s_doctor')) + '</span><select id="docF"><option value="all">' + esc(t('s_all_docs')) + '</option>' + APP.doctors.map(d => '<option value="' + d.id + '"' + (d.id === docF ? ' selected' : '') + '>' + esc(L(d.name)) + '</option>').join('') + '</select></label></div>';
-    h += rows.length ? '<div class="tbl" role="table"><div class="tr th" role="row"><span role="columnheader">' + esc(t('th_time')) + '</span><span role="columnheader">' + esc(t('th_patient')) + '</span><span role="columnheader">' + esc(t('th_doctor')) + '</span><span role="columnheader">' + esc(t('th_status')) + '</span><span role="columnheader"></span></div>' +
-      rows.map(apptRow).join('') + '</div>' : '<div class="card empty">' + icon('calendar') + '<p>' + esc(t('s_no_appts')) + '</p></div>';
-    h += '<h2 class="sec">' + esc(t('s_waitlist')) + ' <span class="cnt">' + wl.length + '</span></h2><div class="wl">' + (wl.length ? wl.map(w =>
-      '<div class="wl-row">' + avatar(doctor(w.doctor)) + '<div>' + ptLink(w.phone, pn(w)) + '<small>' + esc(L(doctor(w.doctor).name)) + ' · ' + esc(w.date ? dayShort(w.date) : t('s_any_day')) + '</small></div><time>' + esc(ago(w.t)) + '</time></div>').join('') : '<p class="muted">' + esc(t('s_wl_empty')) + '</p>') + '</div>';
+  /* ---------- tab: Alsafa Wednesday ---------- */
+  function wedTab() {
+    const W = BK.weeks(), w = W[0], tot = w.votes.reduce((a, b) => a + b, 0), right = tot ? Math.round(w.votes[w.correct] / tot * 100) : 0;
+    const asks = BK.asks().slice().sort((a, b) => b.t - a.t), chosen = asks.find(q => q.status === 'chosen');
+    const nextD = fmt(BK.nextWed(), { weekday: 'long', day: 'numeric', month: 'long' });
+    let h = '<div class="kpis">' + stat(t('k_wd_votes'), tot, 'users') + stat(t('k_wd_right'), 0, 'check', right + '%') +
+      stat(t('k_wd_asks'), asks.filter(q => q.status === 'new').length, 'help') + stat(t('k_wd_next'), 0, 'calendar', esc(fmt(BK.nextWed(), { day: 'numeric', month: 'short' }))) + '</div>';
+    h += '<div class="r-grid wd-grid"><div class="card wd-now"><p class="wd-kick">' + icon('help', 'sm') + esc(t('wd_this')) + ' · ' + esc(fmt(w.date, { day: 'numeric', month: 'long' })) + '</p><h3>' + esc(L(w.q)) + '</h3>' +
+      w.opts.map((o, i) => { const p = tot ? Math.round(w.votes[i] / tot * 100) : 0; return '<div class="wbar' + (i === w.correct ? ' ok' : '') + '"><span>' + (i === w.correct ? icon('check', 'sm') : '') + esc(L(o)) + '</span><i><em style="width:' + p + '%"></em></i><b>' + p + '%</b></div>'; }).join('') +
+      '<p class="note">' + icon('users', 'sm') + esc(t('wd_votes', { n: num(tot) })) + ' · ' + esc(t('wd_right_pct', { n: right })) + '</p>' +
+      '<div class="wd-next' + (chosen ? ' set' : '') + '"><b>' + esc(t('s_next_wd', { d: nextD })) + '</b>' + (chosen ? '<p>«' + esc(L(chosen.q)) + '»</p>' : '<p class="muted small">' + esc(t('s_next_none')) + '</p>') + '<p class="muted small">' + esc(t('s_next_steps')) + '</p></div></div>';
+    h += '<div class="card"><h3>' + icon('send') + esc(t('s_asks')) + ' <span class="cnt">' + asks.length + '</span></h3><p class="muted small">' + esc(t('s_asks_d')) + '</p>' +
+      (asks.length ? '<ul class="asks">' + asks.map(q => '<li class="' + (q.status === 'chosen' ? 'chosen' : '') + (q.t > now() - 15 * 60e3 ? ' fresh' : '') + '"><div><p>«' + esc(L(q.q)) + '»</p><small>' + (q.phone ? ptLink(q.phone, pn(q)) : esc(pn(q))) + ' · ' + esc(ago(q.t)) + '</small></div>' +
+        (q.status === 'chosen' ? '<span class="chip ok">' + esc(t('st_chosen')) + '</span>' : '<button class="btn ghost sm" type="button" data-choose="' + q.id + '">' + icon('check', 'sm') + esc(t('s_choose')) + '</button>') +
+        '<button class="icon-btn sm" type="button" data-delask="' + q.id + '" aria-label="' + esc(t('s_delete')) + '" title="' + esc(t('s_delete')) + '">' + icon('trash', 'sm') + '</button></li>').join('') + '</ul>' : '<p class="muted">' + esc(t('s_asks_none')) + '</p>') + '</div></div>';
+    h += '<h2 class="sec">' + esc(t('s_archive')) + '</h2><div class="card"><ul class="ls">' + W.slice(1).map(p => {
+      const n = p.votes.reduce((a, b) => a + b, 0), pc = n ? Math.round(p.votes[p.correct] / n * 100) : 0;
+      return '<li class="ls-row"><div class="ls-pt"><span class="pf-av sm">' + icon('help', 'sm') + '</span><span class="ls-txt"><b>' + esc(L(p.q)) + '</b><small>' + esc(fmt(p.date, { day: 'numeric', month: 'long' })) + ' · ' + esc(L(doctor(p.doc).name)) + '</small></span></div>' +
+        '<span class="ls-end"><span class="chip mute">' + esc(t('wd_votes', { n: num(n) })) + '</span><span class="chip ok">' + esc(t('wd_right_pct', { n: pc })) + '</span></span></li>';
+    }).join('') + '</ul></div>';
     return h;
   }
-  function apptRow(a) {
-    const doc = doctor(a.doctor), cx = a.status === 'cancelled';
-    const f = a.refilledBy ? BK.byId(a.refilledBy) : null;
-    const st = cx ? '<span class="chip bad">' + esc(t(a.cancelledBy === 'staff' ? 'st_cx_staff' : 'st_cx_patient')) + '</span>' : a.status === 'confirmed' ? '<span class="chip ok">' + esc(t('st_confirmed')) + '</span>' : srcChip(a);
-    const fresh = (cx && a.cancelledAt > now() - 15 * 60e3) || (a.fromWaitlist && a.t > now() - 15 * 60e3);
-    return '<div class="tr' + (cx ? ' cx' : '') + (fresh ? ' fresh' : '') + '" role="row">' +
-      '<span class="td-time" role="cell">' + esc(slot(a.time)) + '</span>' +
-      '<span class="td-pt" role="cell">' + ptLink(a.phone, pn(a)) + '<small dir="ltr">' + esc(a.phone || '') + '</small>' +
-        (cx ? '<small class="why">' + esc((a.cancelReason ? t('r_' + a.cancelReason) + ' · ' : '') + ago(a.cancelledAt)) + '</small>' : '') +
-        (f ? '<small class="refill">' + icon('repeat', 'sm') + esc(t('s_refilled_to', { n: pn(f) })) + '</small>' : '') +
-        (a.fromWaitlist ? '<small class="refill">' + icon('repeat', 'sm') + esc(t('s_from_wl')) + '</small>' : '') + '</span>' +
-      '<span class="td-doc" role="cell">' + avatar(doc) + '<span>' + esc(L(doc.name)) + '</span></span>' +
-      '<span class="td-st" role="cell">' + st + '</span>' +
-      '<span class="td-act" role="cell">' + (cx ? '<button class="btn ghost sm" type="button" data-del="' + a.id + '">' + icon('trash', 'sm') + esc(t('s_delete')) + '</button>'
-        : '<button class="btn danger-soft sm" type="button" data-scx="' + a.id + '">' + icon('calx', 'sm') + esc(t('s_cancel')) + '</button>') + '</span></div>';
+
+  /* ---------- tabs: articles and what's new ---------- */
+  function contentRow(x, kind) {
+    const isArt = kind === 'art', sp = isArt ? Q.spec(x.cat) : null;
+    const sub = isArt ? esc(L(sp.name)) + ' · ' + esc(t('ar_mins', { n: x.mins || 2 })) : esc(t('nt1_' + x.type)) + (x.until ? ' · ' + esc(t('nw_until', { d: fmt(x.until, { day: 'numeric', month: 'short' }) })) : '');
+    return '<li class="ct-row' + (x.hidden ? ' off' : '') + (x.t > now() - 15 * 60e3 ? ' fresh' : '') + '"><span class="ct-ic" style="--c:' + (sp ? sp.color : '#0E7C7B') + '">' + icon(x.icon || (isArt ? 'book' : 'megaphone')) + '</span>' +
+      '<span class="ct-txt"><b>' + esc(L(x.title)) + '</b><small>' + sub + ' · ' + esc(fmt(x.t, { day: 'numeric', month: 'short' })) + (x.mine ? ' · ' + esc(t('s_by_you')) : '') + '</small></span>' +
+      '<span class="ct-reads" title="' + esc(t(isArt ? 'k_reads' : 'k_wa_taps')) + '">' + icon(isArt ? 'eye' : 'chat', 'sm') + num(x.views || 0) + '</span>' +
+      '<span class="chip ' + (x.hidden ? 'mute' : 'ok') + '">' + esc(t(x.hidden ? 'st_hidden' : 'st_live')) + '</span>' +
+      '<span class="ct-act"><button class="btn ghost sm" type="button" data-toggle="' + kind + ':' + x.id + '">' + icon(x.hidden ? 'eye' : 'eyeoff', 'sm') + esc(t(x.hidden ? 's_show' : 's_hide')) + '</button>' +
+      '<button class="icon-btn sm" type="button" data-delc="' + kind + ':' + x.id + '" aria-label="' + esc(t('s_delete')) + '" title="' + esc(t('s_delete')) + '">' + icon('trash', 'sm') + '</button></span></li>';
   }
-  const kpi = (label, n, ic, key, raw) => '<button type="button" class="kpi" data-kpi="' + key + '"><span class="kpi-ic">' + icon(ic) + '</span><b>' + (raw != null ? raw : num(n)) + '</b><small>' + esc(label) + '</small><span class="kpi-more">' + esc(t('k_more')) + icon('chevron', 'sm chev') + '</span></button>';
+  function articlesTab() {
+    const all = BK.articles(true), live = all.filter(a => !a.hidden), reads = all.reduce((s, a) => s + (a.views || 0), 0);
+    const top = live.slice().sort((a, b) => (b.views || 0) - (a.views || 0))[0];
+    let h = '<div class="kpis">' + stat(t('k_art_live'), live.length, 'book') + stat(t('k_reads'), reads, 'eye') + stat(t('k_top'), 0, 'sparkle', top ? num(top.views) : '—') + stat(t('k_hidden'), all.length - live.length, 'eyeoff') + '</div>';
+    h += '<div class="ct-bar"><p class="explain">' + icon('sparkle', 'sm') + esc(t('s_art_tip')) + '</p><button class="btn primary" type="button" data-new="art">' + icon('plus') + esc(t('s_new_article')) + '</button></div>';
+    h += '<ul class="ct card">' + all.map(a => contentRow(a, 'art')).join('') + '</ul>';
+    return h;
+  }
+  function newsTab() {
+    const all = BK.news(true), live = all.filter(n => !n.hidden);
+    let h = '<div class="kpis">' + stat(t('k_news_live'), live.length, 'megaphone') + stat(t('k_offers'), live.filter(n => n.type === 'offer' && (!n.until || n.until > now())).length, 'tag') +
+      stat(t('k_wa_taps'), all.reduce((s, n) => s + (n.views || 0), 0), 'chat') + stat(t('k_hidden'), all.length - live.length, 'eyeoff') + '</div>';
+    h += '<div class="ct-bar"><p class="explain">' + icon('sparkle', 'sm') + esc(t('s_art_tip')) + '</p><button class="btn primary" type="button" data-new="news">' + icon('plus') + esc(t('s_new_news')) + '</button></div>';
+    h += '<ul class="ct card">' + all.map(n => contentRow(n, 'news')).join('') + '</ul>';
+    return h;
+  }
+  function newForm(kind) {
+    const isArt = kind === 'art';
+    const sel = isArt ? '<label class="fld"><span>' + esc(t('f_cat')) + '</span><select name="cat">' + APP.specialties.map(s => '<option value="' + s.id + '">' + esc(L(s.name)) + '</option>').join('') + '</select></label>'
+      : '<label class="fld"><span>' + esc(t('f_type')) + '</span><select name="type">' + ['offer', 'service', 'doctor', 'notice'].map(k => '<option value="' + k + '">' + esc(t('nt1_' + k)) + '</option>').join('') + '</select></label>';
+    const s = sheet('<div class="sh-ic">' + icon(isArt ? 'book' : 'megaphone') + '</div><h2>' + esc(t(isArt ? 's_new_article' : 's_new_news')) + '</h2>' +
+      '<form id="ctF" class="ct-form" novalidate><label class="fld"><span>' + esc(t('f_title')) + '</span><input name="title" maxlength="90" required></label>' + sel +
+      (isArt ? '<label class="fld"><span>' + esc(t('f_sum')) + '</span><input name="sum" maxlength="140"></label><label class="fld"><span>' + esc(t('f_body')) + '</span><textarea name="body" rows="7"></textarea><small class="hint">' + esc(t('f_body_hint')) + '</small></label>'
+        : '<label class="fld"><span>' + esc(t('f_text')) + '</span><textarea name="body" rows="3" maxlength="240"></textarea></label><label class="fld"><span>' + esc(t('f_until')) + '</span><input name="until" type="date" dir="ltr"></label>') +
+      '<p class="err" role="alert"></p><button class="btn primary block lg" type="submit">' + icon('send') + esc(t('f_publish')) + '</button></form>', { cls: 'wide' });
+    const f = s.el.querySelector('#ctF');
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const title = f.elements.title.value.trim(), body = f.elements.body.value.trim();
+      if (title.length < 3 || body.length < 3) { f.querySelector('.err').textContent = t('e_fill'); return; }
+      if (isArt) { BK.addArticle({ title, cat: f.elements.cat.value, sum: f.elements.sum.value.trim(), body }); tab = 'articles'; }
+      else { BK.addNews({ title, type: f.elements.type.value, text: body, until: f.elements.until.value ? BK.parseKey(f.elements.until.value).getTime() + 864e5 - 1 : null }); tab = 'news'; }
+      Store.set('s_tab', tab); s.close(); render(); paintBell(); toast(t(isArt ? 'art_done' : 'news_done'));
+    });
+  }
 
   /* ---------- tab: ratings ---------- */
   function ratingsTab() {
@@ -231,7 +255,7 @@
     Object.keys(W).forEach(ph => { const w = W[ph]; add(ph, w.name, w.joined); w.history.forEach(h => add(ph, w.name, h.t)); });
     BK.appts().forEach(a => add(a.phone, a.name, a.cancelledAt || a.t));
     BK.ratings().forEach(r => add(r.phone, r.name, r.t));
-    Store.get('waitlist', []).forEach(w => add(w.phone, w.name, w.t));
+    BK.asks().forEach(q => add(q.phone, q.name, q.t));
     return [...map.values()].map(p => {
       const w = W[p.phone];
       return Object.assign(p, { label: BK.pname(p) || t('s_guest'), points: w ? w.points : 0, isNew: !!(w && w.history.some(h => h.kind === 'welcome' && h.t > now() - 7 * 24 * H)), joined: w ? w.joined : null,
@@ -262,20 +286,11 @@
 
   /* what each number card opens */
   function kpiList(key) {
-    const A = BK.appts(), today = BK.dkey(BK.today()), t0 = BK.today().getTime(), wk = now() - 7 * 24 * H;
-    const apptLine = a => esc(L(doctor(a.doctor).name)) + ' · ' + esc(dayShort(a.date)) + ' · ' + esc(slot(a.time));
+    const wk = now() - 7 * 24 * H;
     const rateRow = r => ptRow(r.phone, pn(r), starsTxt(r.stars) + (L(r.note) ? ' · ' + esc(L(r.note)).slice(0, 60) : ''), '<time>' + esc(ago(r.t)) + '</time>');
     const vRow = v => { const st = v.used ? 'used' : v.expires < now() ? 'exp' : 'ok'; return ptRow(v.phone, BK.pname(v), '<span dir="ltr">' + esc(v.code) + '</span> · ' + esc(L(BK.reward(v.reward).title)), '<span class="chip ' + (st === 'ok' ? 'ok' : 'mute') + '">' + esc(t('v_' + st)) + '</span>'); };
     const R = BK.ratings(), V = Store.get('vouchers', []).slice().sort((a, b) => b.t - a.t);
     switch (key) {
-      case 'today': return listSheet(t('k_today'), 'calendar', A.filter(a => a.date === today && BK.isActive(a)).sort((a, b) => a.time.localeCompare(b.time))
-        .map(a => ptRow(a.phone, pn(a), apptLine(a), srcChip(a))));
-      case 'cx_today': return listSheet(t('k_cx_today'), 'calx', A.filter(a => a.status === 'cancelled' && a.cancelledAt > t0).sort((a, b) => b.cancelledAt - a.cancelledAt)
-        .map(a => { const f = a.refilledBy ? BK.byId(a.refilledBy) : null; return ptRow(a.phone, pn(a), apptLine(a) + '<br>' + esc(t(a.cancelledBy === 'staff' ? 'st_cx_staff' : 'st_cx_patient')) + (a.cancelReason ? ' · ' + esc(t('r_' + a.cancelReason)) : '') + (f ? '<br><span class="refill">' + icon('repeat', 'sm') + esc(t('s_refilled_to', { n: pn(f) })) + '</span>' : ''), '<time>' + esc(ago(a.cancelledAt)) + '</time>'); }));
-      case 'refill': return listSheet(t('k_refill'), 'repeat', A.filter(a => a.status === 'cancelled' && a.refilledBy).sort((a, b) => b.cancelledAt - a.cancelledAt)
-        .map(a => { const f = BK.byId(a.refilledBy) || {}; return ptRow(f.phone, pn(f), apptLine(a) + '<br><span class="refill">' + icon('repeat', 'sm') + esc(t('ls_from', { n: pn(a) })) + '</span>', '<time>' + esc(ago(a.cancelledAt)) + '</time>'); }));
-      case 'wait': return listSheet(t('k_wait'), 'users', Store.get('waitlist', []).filter(w => w.status === 'waiting')
-        .map(w => ptRow(w.phone, pn(w), esc(L(doctor(w.doctor).name)) + ' · ' + esc(w.date ? dayShort(w.date) : t('s_any_day')), '<time>' + esc(ago(w.t)) + '</time>')));
       case 'r_all': return listSheet(t('k_avg'), 'star', R.map(rateRow));
       case 'r_week': return listSheet(t('k_week'), 'activity', R.filter(r => r.t > wk).map(rateRow));
       case 'r_happy': return listSheet(t('k_happy'), 'sparkle', R.filter(r => r.stars >= 4).map(rateRow));
@@ -304,10 +319,9 @@
   function profile(phone) {
     const p = people().find(x => x.phone === phone); if (!p) return;
     const w = BK.wallets()[phone];
-    const A = BK.appts().filter(a => a.phone === phone).sort((a, b) => BK.when(b) - BK.when(a));
+    const A = BK.appts().filter(a => a.phone === phone && a.status === 'done').sort((a, b) => BK.when(b) - BK.when(a));
     const R = BK.ratings().filter(r => r.phone === phone), V = Store.get('vouchers', []).filter(v => v.phone === phone).sort((a, b) => b.t - a.t);
-    const WL = Store.get('waitlist', []).filter(x => x.phone === phone && x.status === 'waiting');
-    const up = A.filter(a => BK.isActive(a) && BK.when(a) > now()).length, done = A.filter(a => a.status === 'done').length, cx = A.filter(a => a.status === 'cancelled').length;
+    const done = A.length, asked = BK.asks().filter(q => q.phone === phone).length;
     const avg = R.length ? (R.reduce((s, r) => s + r.stars, 0) / R.length).toFixed(1) : '—';
     const stat = (n, label, cls) => '<div class="pf-stat ' + (cls || '') + '"><b>' + n + '</b><small>' + esc(label) + '</small></div>';
     const sec = (title, n, body) => '<section class="pf-sec"><h3>' + esc(title) + ' <span class="cnt">' + n + '</span></h3>' + body + '</section>';
@@ -316,11 +330,9 @@
       '<small>' + esc(p.joined ? t('pf_since', { d: fmt(p.joined, { day: 'numeric', month: 'long', year: 'numeric' }) }) : t('pf_no_wallet')) + '</small>' +
       (p.isNew ? ' <span class="chip teal">' + esc(t('pf_new')) + '</span>' : '') + '</div></div>' +
       '<div class="pf-actions"><a class="btn ghost sm" href="tel:' + esc(phone) + '">' + icon('phone', 'sm') + esc(t('call')) + '</a><a class="btn ghost sm" href="https://wa.me/' + wa + '" target="_blank" rel="noopener">' + icon('chat', 'sm') + esc(t('pf_wa')) + '</a></div>' +
-      '<div class="pf-stats">' + stat(num(w ? w.points : 0), t('pf_points'), 'amber') + stat(done, t('pf_visits')) + stat(up, t('pf_upcoming')) + stat(cx, t('pf_cancelled'), cx ? 'bad' : '') + stat(avg + (R.length ? '★' : ''), t('pf_avg')) + '</div>';
-    if (WL.length) h += '<p class="explain">' + icon('bell', 'sm') + esc(WL.map(x => t('pf_waiting', { d: L(doctor(x.doctor).name) })).join(' · ')) + '</p>';
-    h += sec(t('pf_appts'), A.length, A.length ? '<ul class="pf-list">' + A.slice(0, 12).map(a => {
-      const k = a.status === 'cancelled' ? 'bad' : a.status === 'done' ? 'mute' : 'ok';
-      return '<li><span><b>' + esc(dayShort(a.date)) + ' · ' + esc(slot(a.time)) + '</b><small>' + esc(L(doctor(a.doctor).name)) + (a.cancelReason ? ' · ' + esc(t('r_' + a.cancelReason)) : '') + '</small></span><span class="chip ' + k + '">' + esc(t(a.status === 'cancelled' ? (a.cancelledBy === 'staff' ? 'st_cx_staff' : 'st_cx_patient') : 'st_' + a.status)) + '</span></li>';
+      '<div class="pf-stats">' + stat(num(w ? w.points : 0), t('pf_points'), 'amber') + stat(done, t('pf_visits')) + stat(R.length, t('pf_ratings')) + stat(asked, t('k_wd_asks')) + stat(avg + (R.length ? '★' : ''), t('pf_avg')) + '</div>';
+    h += sec(t('pf_visits'), A.length, A.length ? '<ul class="pf-list">' + A.slice(0, 12).map(a => {
+      return '<li><span><b>' + esc(dayShort(a.date)) + ' · ' + esc(slot(a.time)) + '</b><small>' + esc(L(doctor(a.doctor).name)) + '</small></span><span class="chip mute">' + esc(t('st_done')) + '</span></li>';
     }).join('') + '</ul>' : '<p class="muted small">—</p>');
     h += sec(t('pf_ratings'), R.length, R.length ? '<ul class="pf-list">' + R.map(r => '<li><span>' + starsTxt(r.stars) + (L(r.note) ? '<small>' + esc(L(r.note)) + '</small>' : '') + '</span><span class="pf-end">' + (r.google ? '<span class="chip teal">Google</span>' : '') + '<time>' + esc(ago(r.t)) + '</time></span></li>').join('') + '</ul>' : '<p class="muted small">—</p>');
     h += sec(t('pt_history'), w ? w.history.length : 0, w && w.history.length ? '<ul class="pf-list">' + w.history.slice().sort((a, b) => b.t - a.t).map(x => '<li><span><b>' + esc(histLabel(x)) + '</b><small>' + esc(fmt(x.t, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small></span>' + ptsChip(x.pts) + '</li>').join('') + '</ul>' : '<p class="muted small">' + esc(t('pf_no_wallet')) + '</p>');
@@ -349,12 +361,11 @@
 
   /* ---------- render ---------- */
   function render() {
-    const tabs = [['appts', 'calendar', t('s_tab1')], ['ratings', 'star', t('s_tab2')], ['points', 'gift', t('s_tab3')], ['patients', 'users', t('s_tab4')]];
-    const body = tab === 'ratings' ? ratingsTab() : tab === 'points' ? pointsTab() : tab === 'patients' ? patientsTab() : apptsTab();
+    const tabs = [['wed', 'help', t('s_tab_wed')], ['articles', 'book', t('s_tab_articles')], ['news', 'megaphone', t('s_tab_news')], ['ratings', 'star', t('s_tab2')], ['points', 'gift', t('s_tab3')], ['patients', 'users', t('s_tab4')]];
+    const body = { wed: wedTab, articles: articlesTab, news: newsTab, ratings: ratingsTab, points: pointsTab, patients: patientsTab }[tab]();
     root.innerHTML = summary() + '<div class="s-grid"><section class="s-main"><nav class="s-tabs" role="tablist">' + tabs.map(x => '<button type="button" role="tab" aria-selected="' + (tab === x[0]) + '" data-tab="' + x[0] + '">' + icon(x[1]) + '<span>' + esc(x[2]) + '</span></button>').join('') + '</nav>' + body + '</section>' + feed() + '</div>';
-    const sel = document.getElementById('docF'); if (sel) sel.addEventListener('change', () => { docF = sel.value; render(); });
     const vf = document.getElementById('vForm'); if (vf) vf.addEventListener('submit', checkVoucher);
-    Q.hcenter(root.querySelector('.seg [aria-selected=true]'));
+    Q.hcenter(root.querySelector('.s-tabs [aria-selected=true]'));
   }
   function checkVoucher(e) {
     e.preventDefault();
@@ -371,23 +382,16 @@
     if (d.tab) { tab = d.tab; Store.set('s_tab', tab); return render(); }
     if (d.kpi) return kpiList(d.kpi);
     if (d.pt) return profile(d.pt);
-    if (d.day) { day = d.day; return render(); }
-    if (d.scx) {
-      const a = BK.byId(d.scx);
-      const s = sheet('<div class="sh-ic bad">' + icon('calx') + '</div><h2>' + esc(t('scx_t', { n: pn(a) })) + '</h2><p class="muted">' + esc(L(doctor(a.doctor).name)) + ' · ' + esc(dayShort(a.date)) + ' · ' + esc(slot(a.time)) + '</p>' +
-        '<label class="check"><input type="checkbox" id="waNotify" checked><span>' + esc(t('scx_wa')) + '</span></label>' +
-        '<div class="sheet-row"><button class="btn danger block lg" type="button" id="scxYes">' + esc(t('cx_yes')) + '</button><button class="btn ghost block lg" type="button" data-close>' + esc(t('cx_no')) + '</button></div>');
-      s.el.querySelector('#scxYes').addEventListener('click', () => {
-        const wa = s.el.querySelector('#waNotify').checked, r = BK.cancel(a.id, 'staff', 'doctor_off'); s.close();
-        seenAlert = (Store.get('alerts', [])[0] || {}).id; markRead([seenAlert]); render(); paintBell();
-        toast(r && r.filled ? t('scx_done_fill', { n: pn(r.filled) }) : t('scx_done') + (wa ? ' · ' + t('scx_wa_sent') : ''));
-      });
+    if (d.new) return newForm(d.new);
+    if (d.toggle) { const [k, id] = d.toggle.split(':'); (k === 'art' ? BK.toggleArticle : BK.toggleNews)(id); return render(); }
+    if (d.delc) {
+      const [k, id] = d.delc.split(':');
+      const s = sheet('<div class="sh-ic bad">' + icon('trash') + '</div><h2>' + esc(t('del_item_t')) + '</h2><p class="muted">' + esc(t('del_item_d')) + '</p><div class="sheet-row"><button class="btn danger block lg" type="button" id="delYes">' + esc(t('s_delete')) + '</button><button class="btn ghost block lg" type="button" data-close>' + esc(t('cancel')) + '</button></div>');
+      s.el.querySelector('#delYes').addEventListener('click', () => { (k === 'art' ? BK.removeArticle : BK.removeNews)(id); s.close(); render(); toast(t('del_done')); });
       return;
     }
-    if (d.del) {
-      const s = sheet('<div class="sh-ic bad">' + icon('trash') + '</div><h2>' + esc(t('del_t')) + '</h2><p class="muted">' + esc(t('del_d')) + '</p><div class="sheet-row"><button class="btn danger block lg" type="button" id="delYes">' + esc(t('s_delete')) + '</button><button class="btn ghost block lg" type="button" data-close>' + esc(t('cancel')) + '</button></div>');
-      s.el.querySelector('#delYes').addEventListener('click', () => { BK.remove(d.del); s.close(); render(); toast(t('del_done')); });
-    }
+    if (d.choose) { BK.chooseAsk(d.choose); render(); return toast(t('ask_chosen')); }
+    if (d.delask) { BK.removeAsk(d.delask); render(); return toast(t('del_done')); }
   });
 
   root.addEventListener('input', e => { if (e.target.id === 'ptQ') { pq = e.target.value; document.getElementById('ptList').innerHTML = peopleRows(); } });
@@ -402,9 +406,9 @@
     const al = Store.get('alerts', [])[0];
     if (al && al.id !== seenAlert) {
       seenAlert = al.id; flash = al.id;
-      const msg = { cancel: 'n_cancel', book: 'n_book', rating: 'n_rating', redeem: 'n_redeem', wait: 'n_wait', google: 'n_google', vcf: 'n_vcf', new_user: 'n_new_user' }[al.type];
+      const msg = { rating: 'n_rating', redeem: 'n_redeem', google: 'n_google', vcf: 'n_vcf', new_user: 'n_new_user', ask: 'n_ask', vote: 'n_vote' }[al.type];
       if (msg) { toast(t(msg), 'bell'); ring(); }
-      if (al.type === 'cancel' || al.type === 'book') { const a = BK.byId(al.appt); if (a) { day = a.date; tab = 'appts'; } }
+      if (al.type === 'ask' || al.type === 'vote') tab = 'wed';
       if (al.type === 'rating') tab = 'ratings';
       if (al.type === 'redeem') tab = 'points';
     }
@@ -414,7 +418,7 @@
   }
   window.addEventListener('storage', e => { if (e.key && e.key.startsWith(Store.PREFIX) && e.key !== Store.PREFIX + 'lang' && e.key !== Store.PREFIX + 's_tab') onChange(); });
   // refresh the "x minutes ago" labels once a minute, unless someone is typing or a dialog is open
-  setInterval(() => { const a = document.activeElement; if (!document.querySelector('.sheet-wrap') && !(a && /INPUT|SELECT/.test(a.tagName))) render(); }, 60000);
+  setInterval(() => { const a = document.activeElement; if (!document.querySelector('.sheet-wrap') && !(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) render(); }, 60000);
 
   document.addEventListener('langchange', () => { render(); paintBell(); });
   document.getElementById('logo').innerHTML = '<img src="' + APP.brand.logoIcon + '" alt="" width="40" height="40">';

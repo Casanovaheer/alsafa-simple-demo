@@ -1,4 +1,4 @@
-/* Patient page: three things only. 1) book and cancel  2) rate, earn points, Google  3) save the care number */
+/* Patient page: Alsafa Wednesday, articles, what's new, rate → points → Google, save the care number. */
 (function () {
   const { Store, L, t, esc, icon, avatar, fmt, slot, num, toast, sheet, doctor, spec, toLatin } = Q;
   const view = document.getElementById('view');
@@ -6,18 +6,10 @@
   let route = 'home';
 
   /* ---------- small helpers ---------- */
-  function dayLabel(key) {
-    const d = BK.parseKey(key), diff = Math.round((d - BK.today()) / 864e5);
-    const date = fmt(d, { day: 'numeric', month: 'long' });
-    if (diff === 0) return t('today') + ' · ' + date;
-    if (diff === 1) return t('tomorrow') + ' · ' + date;
-    return fmt(d, { weekday: 'long' }) + ' · ' + date;
-  }
   const first = n => String(n || '').trim().split(/\s+/)[0];
-  const upcoming = phone => BK.mine(phone).filter(a => BK.isActive(a) && BK.when(a) > Date.now());
   function head(title, sub, backAttr) {
     return '<div class="page-head"><a class="back" ' + (backAttr || 'href="#home"') + ' aria-label="' + esc(t('back')) + '">' + icon('back') + '</a>' +
-      '<div><h1>' + esc(title) + '</h1>' + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div></div>';
+      '<div>' + (title ? '<h1>' + esc(title) + '</h1>' : '') + (sub ? '<p>' + esc(sub) + '</p>' : '') + '</div></div>';
   }
   function progress(points) {
     const nx = BK.nextReward(points);
@@ -75,8 +67,11 @@
   /* =========================================================
      HOME
      ========================================================= */
+  const dshort = ts => fmt(ts, { day: 'numeric', month: 'short' });
   function home() {
-    const m = BK.me(), w = m ? BK.wallet(m.phone) : null, up = m ? upcoming(m.phone)[0] : null;
+    const m = BK.me(), w = m ? BK.wallet(m.phone) : null;
+    const wk = BK.weeks()[0], voted = BK.myVote(wk.id) != null;
+    const N = BK.news().slice(0, 4), A = BK.articles().slice(0, 3);
     view.innerHTML =
       '<section class="hero">' +
         '<p class="hello">' + esc(m ? t('hello_name', { n: first(m.name) }) : t('hello')) + '</p>' +
@@ -84,154 +79,141 @@
         '<p class="hero-sub">' + esc(t('home_sub')) + '</p>' +
         (m ? '<a class="pts-pill" href="#points">' + icon('sparkle') + '<b>' + num(w.points) + '</b> ' + esc(t('pts_word')) + '</a>' : '') +
       '</section>' +
+      '<a class="wed-card" href="#wed"><div class="wed-top"><span class="wed-badge">' + icon('help') + esc(t('wd_name')) + '</span><small>' + esc(fmt(wk.date, { weekday: 'long', day: 'numeric', month: 'long' })) + '</small></div>' +
+        '<p class="wed-q">' + esc(L(wk.q)) + '</p><span class="wed-go">' + esc(voted ? t('wd_see') : t('wd_answer_btn')) + icon('chevron', 'chev') + '</span></a>' +
       '<ol class="actions">' +
-        '<li><a class="act a1" href="#appts"><span class="act-ic">' + icon('calendar') + '</span><span class="act-txt"><small class="act-n">' + esc(t('step', { n: 1 })) + '</small><b>' + esc(t('a1_t')) + '</b><span>' + esc(t('a1_d')) + '</span></span>' + icon('chevron', 'chev') + '</a></li>' +
-        '<li><a class="act a2" href="#rate"><span class="act-ic">' + icon('star') + '</span><span class="act-txt"><small class="act-n">' + esc(t('step', { n: 2 })) + '</small><b>' + esc(t('a2_t')) + '</b><span>' + esc(t('a2_d', { n: RW.perRating })) + '</span></span>' + icon('chevron', 'chev') + '</a></li>' +
-        '<li><button class="act a3" type="button" data-care><span class="act-ic">' + icon('contact') + '</span><span class="act-txt"><small class="act-n">' + esc(t('step', { n: 3 })) + '</small><b>' + esc(t('a3_t')) + '</b><span>' + esc(t('a3_d')) + '</span></span>' + icon('chevron', 'chev') + '</button></li>' +
+        '<li><a class="act a2" href="#rate"><span class="act-ic">' + icon('star') + '</span><span class="act-txt"><b>' + esc(t('a2_t')) + '</b><span>' + esc(t('a2_d', { n: RW.perRating })) + '</span></span>' + icon('chevron', 'chev') + '</a></li>' +
+        '<li><button class="act a3" type="button" data-care><span class="act-ic">' + icon('contact') + '</span><span class="act-txt"><b>' + esc(t('a3_t')) + '</b><span>' + esc(t('a3_d')) + '</span></span>' + icon('chevron', 'chev') + '</button></li>' +
       '</ol>' +
-      (up ? nextCard(up) : '') +
+      (N.length ? secHead(t('nw_t'), '#news') + '<div class="nw-strip">' + N.map(n => '<a class="nw-mini t-' + n.type + '" href="#news"><span class="nw-ic">' + icon(n.icon || 'sparkle') + '</span><small>' + esc(t('nt1_' + n.type)) + '</small><b>' + esc(L(n.title)) + '</b></a>').join('') + '</div>' : '') +
+      (A.length ? secHead(t('ar_t'), '#articles') + '<div class="arts">' + A.map(artCard).join('') + '</div>' : '') +
       (m ? '<a class="pts-card" href="#points"><div class="pts-top"><span class="pts-ic">' + icon('gift') + '</span><div><small>' + esc(t('pt_balance')) + '</small><b>' + num(w.points) + ' <span>' + esc(t('pts_word')) + '</span></b></div>' + icon('chevron', 'chev') + '</div>' + progress(w.points) + '</a>'
          : '<div class="pts-card guest"><div class="pts-top"><span class="pts-ic">' + icon('gift') + '</span><div><b class="g">' + esc(t('pt_guest_t')) + '</b><small>' + esc(t('pt_guest_d', { n: RW.welcome })) + '</small></div></div><button class="btn amber block" type="button" data-signin>' + esc(t('si_short')) + '</button></div>');
   }
-  function nextCard(a) {
-    const doc = doctor(a.doctor);
-    return '<a class="next" href="#appts">' + avatar(doc) + '<div><small>' + esc(t('next_appt')) + '</small><b>' + esc(dayLabel(a.date)) + ' · ' + esc(slot(a.time)) + '</b><span>' + esc(L(doc.name)) + '</span></div>' + icon('chevron', 'chev') + '</a>';
+  const secHead = (title, href) => '<div class="sec-row"><h2 class="sec">' + esc(title) + '</h2><a class="link" href="' + href + '">' + esc(t('h_more')) + '</a></div>';
+
+  /* =========================================================
+     ARTICLES
+     ========================================================= */
+  let AF = 'all', lastRead = null;
+  function artCard(a) {
+    const sp = spec(a.cat);
+    return '<a class="art" href="#a/' + esc(a.id) + '"><span class="art-ic" style="--c:' + sp.color + '">' + icon(a.icon || 'book') + '</span><span class="art-txt">' +
+      '<small class="art-cat" style="--c:' + sp.color + '">' + esc(L(sp.name)) + '</small><b>' + esc(L(a.title)) + '</b>' + (a.sum ? '<span>' + esc(L(a.sum)) + '</span>' : '') +
+      '<small class="art-meta">' + icon('clock', 'sm') + esc(t('ar_mins', { n: a.mins || 2 })) + ' · ' + esc(dshort(a.t)) + '</small></span></a>';
+  }
+  function articlesPage() {
+    const all = BK.articles();
+    const cats = APP.specialties.filter(s => all.some(a => a.cat === s.id));
+    if (AF !== 'all' && !cats.some(c => c.id === AF)) AF = 'all';
+    const list = all.filter(a => AF === 'all' || a.cat === AF);
+    let h = head(t('ar_t'), t('ar_sub'));
+    h += '<div class="chips scroll">' + [{ id: 'all' }].concat(cats).map(c => '<button type="button" class="chip-btn" aria-pressed="' + (AF === c.id) + '" data-af="' + c.id + '">' + esc(c.id === 'all' ? t('all') : L(c.name)) + '</button>').join('') + '</div>';
+    h += list.length ? '<div class="arts">' + list.map(artCard).join('') + '</div>' : '<div class="card empty">' + icon('book') + '<p>' + esc(t('ar_none')) + '</p></div>';
+    h += '<p class="note">' + icon('shield') + esc(t('ar_note')) + '</p>';
+    view.innerHTML = h;
+  }
+  function articleView(id) {
+    const a = BK.article(id);
+    if (!a || a.hidden) { location.hash = '#articles'; return; }
+    if (lastRead !== id) { lastRead = id; BK.readArticle(id); a.views = (a.views || 0) + 1; }
+    const sp = spec(a.cat), d = a.doc ? doctor(a.doc) : null;
+    const blocks = Array.isArray(a.body) ? a.body : (L(a.body) || []);
+    let h = head('', '', 'href="#articles"');
+    h += '<article class="read"><small class="art-cat" style="--c:' + sp.color + '">' + esc(L(sp.name)) + '</small><h1>' + esc(L(a.title)) + '</h1>' +
+      '<p class="read-meta">' + icon('clock', 'sm') + esc(t('ar_mins', { n: a.mins || 2 })) + ' · ' + esc(fmt(a.t, { day: 'numeric', month: 'long', year: 'numeric' })) + ' · ' + icon('eye', 'sm') + esc(t('ar_views', { n: num(a.views || 0) })) + '</p>' +
+      '<div class="author">' + (d ? avatar(d) + '<div><b>' + esc(L(d.name)) + '</b><small>' + esc(L(d.title)) + ' · ' + esc(t('ar_sample_doc')) + '</small></div>'
+        : '<span class="avatar" style="--c:#0E7C7B">' + icon('book', 'sm') + '</span><div><b>' + esc(t('ar_by_staff')) + '</b><small>' + esc(L(APP.brand.name)) + '</small></div>') + '</div>' +
+      '<div class="read-body">' + blocks.map(b => b[0] === 'h' ? '<h2>' + esc(b[1]) + '</h2>' : b[0] === 'ul' ? '<ul>' + b[1].map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '<p>' + esc(b[1]) + '</p>').join('') + '</div>' +
+      '<div class="card soft">' + icon('shield') + '<p>' + esc(t('med_note')) + '</p></div>' +
+      '<a class="btn ghost block lg" href="https://wa.me/?text=' + encodeURIComponent(L(a.title) + '\n' + location.href.split('#')[0] + '#a/' + a.id) + '" target="_blank" rel="noopener">' + icon('share') + esc(t('ar_share')) + '</a></article>';
+    const more = BK.articles().filter(x => x.id !== a.id).slice(0, 2);
+    if (more.length) h += '<h2 class="sec">' + esc(t('ar_more')) + '</h2><div class="arts">' + more.map(artCard).join('') + '</div>';
+    view.innerHTML = h;
   }
 
   /* =========================================================
-     1) APPOINTMENTS: list, cancel
+     WHAT'S NEW
      ========================================================= */
-  const statusChip = a => {
-    const k = a.status === 'cancelled' ? 'bad' : a.status === 'done' ? 'mute' : 'ok';
-    return '<span class="chip ' + k + '">' + esc(t('st_' + a.status)) + '</span>';
-  };
-  function appts() {
-    const m = BK.me();
-    let h = head(t('ap_t'), t('ap_sub'));
-    if (!m) {
-      h += '<div class="card guest-card"><span class="big-ic">' + icon('calendar') + '</span><p>' + esc(t('ap_guest')) + '</p><button class="btn primary block lg" type="button" data-signin>' + esc(t('si_short')) + '</button></div>' +
-        '<a class="btn ghost block lg" href="#book">' + icon('plus') + esc(t('ap_new')) + '</a>';
-      view.innerHTML = h; return;
-    }
-    const all = BK.mine(m.phone), up = all.filter(a => BK.isActive(a) && BK.when(a) > Date.now()), past = all.filter(a => !up.includes(a)).reverse();
-    h += '<a class="btn primary block lg" href="#book">' + icon('plus') + esc(t('ap_new')) + '</a>';
-    h += '<h2 class="sec">' + esc(t('ap_upcoming')) + '</h2>';
-    h += up.length ? up.map(apptCard).join('') : '<div class="card empty">' + icon('calendar') + '<p>' + esc(t('ap_none')) + '</p></div>';
-    if (past.length) h += '<details class="past"><summary>' + esc(t('ap_past')) + ' <span class="cnt">' + past.length + '</span></summary>' + past.map(pastRow).join('') + '</details>';
+  let NF = 'all';
+  const NTYPES = ['offer', 'service', 'doctor', 'notice'];
+  function newsPage() {
+    const all = BK.news(), types = NTYPES.filter(k => all.some(n => n.type === k));
+    if (NF !== 'all' && !types.includes(NF)) NF = 'all';
+    const list = all.filter(n => NF === 'all' || n.type === NF);
+    let h = head(t('nw_t'), t('nw_sub'));
+    h += '<div class="chips scroll">' + ['all'].concat(types).map(k => '<button type="button" class="chip-btn" aria-pressed="' + (NF === k) + '" data-nf="' + k + '">' + esc(t('nt_' + k)) + '</button>').join('') + '</div>';
+    h += list.length ? '<div class="nws">' + list.map(newsCard).join('') + '</div>' : '<div class="card empty">' + icon('megaphone') + '<p>' + esc(t('nw_none')) + '</p></div>';
+    h += '<p class="note">' + icon('shield') + esc(t('nw_note')) + '</p>';
     view.innerHTML = h;
   }
-  function apptCard(a) {
-    const doc = doctor(a.doctor);
-    return '<article class="appt">' +
-      '<div class="appt-top">' + avatar(doc) + '<div class="who"><b>' + esc(L(doc.name)) + '</b><small>' + esc(L(spec(doc.spec).name)) + ' · ' + esc(L(BK.branch(doc.branch).name)) + '</small></div>' + statusChip(a) + '</div>' +
-      '<div class="appt-when"><span>' + icon('calendar') + esc(dayLabel(a.date)) + '</span><span>' + icon('clock') + esc(slot(a.time)) + '</span></div>' +
-      (a.demoMine ? '<p class="demo-note">' + icon('sparkle') + esc(t('ap_demo_note')) + '</p>' : '') +
-      '<div class="appt-act"><button class="btn danger-soft" type="button" data-cancel="' + a.id + '">' + icon('calx') + esc(t('ap_cancel')) + '</button>' +
-      '<button class="btn ghost" type="button" data-ics="' + a.id + '">' + icon('calcheck') + esc(t('ap_cal')) + '</button></div></article>';
-  }
-  function pastRow(a) {
-    const doc = doctor(a.doctor);
-    return '<div class="past-row"><div><b>' + esc(L(doc.name)) + '</b><small>' + esc(dayLabel(a.date)) + ' · ' + esc(slot(a.time)) + '</small></div>' + statusChip(a) + '</div>';
-  }
-  function cancelFlow(id) {
-    const a = BK.byId(id); if (!a) return;
-    const doc = doctor(a.doctor);
-    const reasons = ['cant', 'better', 'mistake', 'other'];
-    const s = sheet('<div class="sh-ic bad">' + icon('calx') + '</div><h2>' + esc(t('cx_t')) + '</h2>' +
-      '<p class="muted">' + esc(L(doc.name)) + ' · ' + esc(dayLabel(a.date)) + ' · ' + esc(slot(a.time)) + '</p>' +
-      '<p class="lbl">' + esc(t('cx_why')) + '</p><div class="chips" role="radiogroup">' +
-      reasons.map(r => '<button type="button" class="chip-btn" role="radio" aria-checked="false" data-r="' + r + '">' + esc(t('r_' + r)) + '</button>').join('') + '</div>' +
-      '<div class="sheet-row"><button class="btn danger block lg" type="button" id="cxYes">' + esc(t('cx_yes')) + '</button><button class="btn ghost block lg" type="button" data-close>' + esc(t('cx_no')) + '</button></div>');
-    let reason = '';
-    s.el.querySelectorAll('[data-r]').forEach(b => b.addEventListener('click', () => {
-      reason = reason === b.dataset.r ? '' : b.dataset.r;
-      s.el.querySelectorAll('[data-r]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.r === reason)));
-    }));
-    s.el.querySelector('#cxYes').addEventListener('click', () => {
-      const res = BK.cancel(id, 'patient', reason); s.close();
-      if (!res) return toast(t('e_gen'), 'err');
-      render();
-      sheet('<div class="sh-ic ok">' + icon('check') + '</div><h2>' + esc(t('cx_done')) + '</h2>' +
-        '<ul class="ticks"><li>' + icon('check') + esc(t('cx_d1')) + '</li><li>' + icon('check') + esc(t('cx_d2')) + '</li>' +
-        (res.filled ? '<li>' + icon('repeat') + esc(t('cx_d3')) + '</li>' : '') + '</ul>' +
-        '<div class="sheet-row"><a class="btn primary block lg" href="#book" data-close>' + esc(t('cx_rebook')) + '</a><button class="btn ghost block lg" type="button" data-close>' + esc(t('close')) + '</button></div>');
-    });
+  function newsCard(n) {
+    const doc = n.doctor ? doctor(n.doctor) : null;
+    const msg = encodeURIComponent(t('nw_wa_msg', { x: L(n.title) }));
+    return '<article class="nw t-' + n.type + '"><div class="nw-top"><span class="nw-ic">' + icon(n.icon || 'sparkle') + '</span><span class="nw-type">' + esc(t('nt1_' + n.type)) + '</span><time>' + esc(dshort(n.t)) + '</time></div>' +
+      '<h3>' + esc(L(n.title)) + '</h3><p>' + esc(L(n.text)) + '</p>' +
+      (doc ? '<div class="author sm">' + avatar(doc) + '<div><b>' + esc(L(doc.name)) + '</b><small>' + esc(L(doc.title)) + '</small></div></div>' : '') +
+      (n.until ? '<p class="nw-until">' + icon('clock', 'sm') + esc(t('nw_until', { d: fmt(n.until, { day: 'numeric', month: 'long' }) })) + '</p>' : '') +
+      '<a class="btn ghost sm" href="https://wa.me/' + APP.brand.whatsapp + '?text=' + msg + '" target="_blank" rel="noopener" data-seenews="' + esc(n.id) + '">' + icon('chat', 'sm') + esc(t('nw_ask')) + '</a></article>';
   }
 
   /* =========================================================
-     1b) BOOK: doctor → time → confirm
+     ALSAFA WEDNESDAY
      ========================================================= */
-  let B = { step: 1, sp: 'all', doc: null, date: null, time: null, done: null };
-  function book() {
-    if (B.done) return bookDone();
-    const steps = [t('bs_doc'), t('bs_time'), t('bs_ok')];
-    let h = head(t('bk_t'), '', B.step > 1 ? 'href="#book" data-bstep="' + (B.step - 1) + '"' : 'href="#appts"');
-    h += '<ol class="stepper">' + steps.map((s, i) => '<li class="' + (i + 1 < B.step ? 'done' : i + 1 === B.step ? 'on' : '') + '"' + (i + 1 === B.step ? ' aria-current="step"' : '') + '><span class="dot">' + (i + 1 < B.step ? icon('check') : i + 1) + '</span><span class="lb">' + esc(s) + '</span></li>').join('') + '</ol>';
-    if (B.step === 1) h += bookDoc();
-    else if (B.step === 2) h += bookTime();
-    else h += bookConfirm();
+  function wed() {
+    const W = BK.weeks(), w = W[0], mine = BK.myVote(w.id), m = BK.me(), voted = mine != null;
+    const days = Math.round((BK.nextWed() - BK.today()) / 864e5);
+    let h = head(t('wd_name'), t('wd_sub'));
+    h += '<section class="wd-hero"><div class="wed-top"><span class="wed-badge">' + icon('help') + esc(t('wd_this')) + '</span><small>' + esc(fmt(w.date, { weekday: 'long', day: 'numeric', month: 'long' })) + '</small></div>' +
+      '<h2>' + esc(L(w.q)) + '</h2><p class="wd-from">' + esc(t('wd_from', { n: L(w.from) })) + '</p>';
+    if (!voted) {
+      h += '<p class="wd-pick">' + esc(t('wd_pick')) + '</p><div class="wd-opts">' + w.opts.map((o, i) => '<button type="button" class="wd-opt" data-vote="' + i + '"><span class="wd-l">' + 'ABCD'[i] + '</span>' + esc(L(o)) + '</button>').join('') + '</div>' +
+        '<p class="wd-earn">' + icon('gift', 'sm') + esc(m ? t('wd_earn', { n: RW.perWeekly }) : t('wd_earn_guest', { n: RW.perWeekly })) + '</p>';
+    } else h += results(w, mine);
+    h += '</section>';
+    if (voted) h += docAnswer(w);
+    else h += '<div class="card wd-lock">' + icon('play') + '<p>' + esc(t('wd_locked')) + '</p></div>';
+    // ask a question for next week
+    h += '<form class="card wd-ask" id="askF" novalidate><h3>' + icon('send') + esc(t('wd_ask_t')) + '</h3><p class="muted small">' + esc(t('wd_ask_d', { d: fmt(BK.nextWed(), { weekday: 'long', day: 'numeric', month: 'long' }) })) + '</p>' +
+      '<label class="fld"><span class="sr">' + esc(t('wd_ask_t')) + '</span><textarea name="q" rows="3" maxlength="300" placeholder="' + esc(t('wd_ask_ph')) + '"></textarea></label>' +
+      '<p class="err" role="alert"></p><p class="note">' + icon('shield') + esc(t('wd_ask_private')) + '</p>' +
+      '<button class="btn primary block lg" type="submit">' + icon('send') + esc(t('wd_ask_send')) + '</button>' +
+      '<p class="wd-next">' + icon('clock', 'sm') + esc(days <= 1 ? t('wd_next_1') : t('wd_next', { n: days })) + '</p></form>';
+    // past weeks
+    h += '<h2 class="sec">' + esc(t('wd_past')) + '</h2>' + W.slice(1).map(p => {
+      const tot = p.votes.reduce((s, v) => s + v, 0), pct = tot ? Math.round(p.votes[p.correct] / tot * 100) : 0, d = doctor(p.doc);
+      return '<details class="past wd-old"><summary><span><small>' + esc(fmt(p.date, { day: 'numeric', month: 'long' })) + '</small><b>' + esc(L(p.q)) + '</b></span></summary>' +
+        '<p class="wd-ans"><span class="chip ok">' + esc(t('wd_correct', { x: L(p.opts[p.correct]) })) + '</span><span class="chip mute">' + esc(t('wd_right_pct', { n: pct })) + '</span></p>' +
+        '<p class="wd-txt">' + esc(L(p.a)) + '</p><div class="author sm">' + avatar(d) + '<div><b>' + esc(L(d.name)) + '</b><small>' + esc(L(d.title)) + '</small></div></div></details>';
+    }).join('');
     view.innerHTML = h;
-    Q.hcenter(view.querySelector('.days .on'));
   }
-  function bookDoc() {
-    const used = APP.specialties.filter(s => APP.doctors.some(d => d.spec === s.id));
-    let h = '<div class="chips scroll">' + ['all'].concat(used.map(s => s.id)).map(id => '<button type="button" class="chip-btn" aria-pressed="' + (B.sp === id) + '" data-sp="' + id + '">' + esc(id === 'all' ? t('all') : L(spec(id).name)) + '</button>').join('') + '</div>';
-    h += '<div class="docs">' + APP.doctors.filter(d => B.sp === 'all' || d.spec === B.sp).map(d => {
-      const nx = BK.nextFree(d.id);
-      return '<button type="button" class="doc" data-doc="' + d.id + '">' + avatar(d, 'lg') + '<span class="who"><b>' + esc(L(d.name)) + '</b><small>' + esc(L(d.title)) + '</small>' +
-        '<span class="nx ' + (nx ? '' : 'none') + '">' + icon('clock') + esc(nx ? t('bk_next', { d: dayLabel(nx.date).split(' · ')[0], s: slot(nx.time) }) : t('bk_nonext')) + '</span></span>' + icon('chevron', 'chev') + '</button>';
-    }).join('') + '</div>';
-    h += '<p class="note">' + esc(t('bk_sample')) + '</p>';
-    return h;
+  function results(w, mine) {
+    const tot = w.votes.reduce((s, v) => s + v, 0);
+    return '<div class="wd-res">' + w.opts.map((o, i) => {
+      const p = tot ? Math.round(w.votes[i] / tot * 100) : 0, ok = i === w.correct;
+      return '<div class="wd-bar' + (ok ? ' ok' : '') + (i === mine ? ' mine' : '') + '"><i style="width:' + p + '%"></i><span>' + (ok ? icon('check', 'sm') : '') + esc(L(o)) + (i === mine ? ' <em>· ' + esc(t('wd_yours')) + '</em>' : '') + '</span><b>' + p + '%</b></div>';
+    }).join('') + '</div><p class="wd-verdict ' + (mine === w.correct ? 'ok' : 'bad') + '">' + esc(mine === w.correct ? t('wd_right') : t('wd_wrong')) + ' · ' + esc(t('wd_votes', { n: num(tot) })) + '</p>';
   }
-  function bookTime() {
-    const d = doctor(B.doc), days = BK.days(B.doc);
-    if (!B.date || !days.includes(B.date)) B.date = (BK.nextFree(B.doc) || { date: days[0] }).date;
-    let h = '<div class="pick-doc">' + avatar(d) + '<div><b>' + esc(L(d.name)) + '</b><small>' + esc(L(BK.branch(d.branch).name)) + '</small></div><button type="button" class="link" data-bstep="1">' + esc(t('change')) + '</button></div>';
-    h += '<p class="lbl">' + esc(t('bk_day')) + '</p><div class="days" role="listbox">' + days.map(k => {
-      const dt = BK.parseKey(k), free = BK.freeCount(B.doc, k), diff = Math.round((dt - BK.today()) / 864e5);
-      return '<button type="button" role="option" aria-selected="' + (k === B.date) + '" class="day' + (k === B.date ? ' on' : '') + (free ? '' : ' full') + '" data-day="' + k + '">' +
-        '<small>' + esc(diff === 0 ? t('today') : diff === 1 ? t('tomorrow') : fmt(dt, { weekday: 'short' })) + '</small><b>' + dt.getDate() + '</b><span>' + esc(free ? t('bk_free', { n: free }) : t('bk_full')) + '</span></button>';
-    }).join('') + '</div>';
-    const sl = BK.slots(B.doc, B.date).filter(s => s.state !== 'past'), free = sl.filter(s => s.state === 'free');
-    if (!free.length) {
-      h += '<div class="card full-card"><span class="big-ic">' + icon('users') + '</span><b>' + esc(t('bk_full_t')) + '</b><p>' + esc(t('bk_full_d')) + '</p>' +
-        '<button class="btn primary block lg" type="button" data-wait>' + icon('bell') + esc(t('bk_wait')) + '</button></div>';
-      return h;
-    }
-    const part = (title, list) => list.length ? '<p class="lbl">' + esc(title) + '</p><div class="slots">' + list.map(s =>
-      '<button type="button" class="slot' + (s.time === B.time ? ' on' : '') + '" data-slot="' + s.time + '" ' + (s.state !== 'free' ? 'disabled aria-disabled="true"' : '') + ' aria-pressed="' + (s.time === B.time) + '">' + esc(slot(s.time)) + '</button>').join('') + '</div>' : '';
-    h += '<p class="note">' + icon('clock') + esc(t('bk_tap_time')) + '</p>';
-    h += part(t('bk_morning'), sl.filter(s => +s.time.slice(0, 2) < 12)) + part(t('bk_evening'), sl.filter(s => +s.time.slice(0, 2) >= 12));
-    return h;
+  function docAnswer(w) {
+    const d = doctor(w.doc);
+    return '<section class="card wd-doc"><h3>' + esc(t('wd_doc_says')) + '</h3>' +
+      '<button class="wd-video" type="button" data-video><span class="wd-play">' + icon('play') + '</span><span><b>' + esc(t('wd_video')) + '</b><small>' + esc(t('wd_video_d')) + '</small></span></button>' +
+      '<p class="wd-txt">' + esc(L(w.a)) + '</p><div class="author sm">' + avatar(d) + '<div><b>' + esc(L(d.name)) + '</b><small>' + esc(L(d.title)) + ' · ' + esc(t('ar_sample_doc')) + '</small></div></div>' +
+      '<p class="note">' + icon('shield') + esc(t('med_note')) + '</p></section>';
   }
-  function bookConfirm() {
-    const d = doctor(B.doc), m = BK.me();
-    return '<div class="ticket">' + row(t('tk_doc'), L(d.name)) + row(t('tk_clinic'), L(spec(d.spec).name)) + row(t('tk_day'), dayLabel(B.date)) + row(t('tk_time'), slot(B.time)) + row(t('tk_branch'), L(BK.branch(d.branch).name)) +
-      (m ? row(t('tk_patient'), m.name + ' · ' + m.phone) : '') + '</div>' +
-      (m ? '' : '<p class="note">' + icon('shield') + esc(t('bk_need_si')) + '</p>') +
-      '<div class="sticky-cta"><button class="btn primary block lg" type="button" id="bkGo">' + icon('check') + esc(t('bk_confirm')) + '</button></div>';
+  function doVote(i) {
+    const w = BK.weeks()[0], r = BK.vote(w.id, i);
+    if (!r) return;
+    render();
+    if (r.pts) toast(t('wd_got_pts', { n: r.pts }));
+    const res = view.querySelector('.wd-res'); if (res) res.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
-  const row = (k, v) => '<div class="tk-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
-  function doBook() {
-    const m = BK.me();
-    if (!m) return signIn(t('si_book'), doBook);
-    const a = BK.book({ name: m.name, phone: m.phone, doctor: B.doc, date: B.date, time: B.time });
-    if (!a) { toast(t('e_taken'), 'err'); B.step = 2; B.time = null; return render(); }
-    B.done = a; render();
-  }
-  function bookDone() {
-    const a = B.done, d = doctor(a.doctor);
-    view.innerHTML = '<div class="done-view"><div class="done-ic">' + icon('check') + '</div><h1>' + esc(t('bk_done')) + '</h1><p class="muted">' + esc(t('bk_done_d')) + '</p>' +
-      '<div class="ticket">' + row(t('tk_no'), a.id) + row(t('tk_doc'), L(d.name)) + row(t('tk_day'), dayLabel(a.date)) + row(t('tk_time'), slot(a.time)) + row(t('tk_branch'), L(BK.branch(d.branch).name)) + '</div>' +
-      '<button class="btn ghost block lg" type="button" data-ics="' + a.id + '">' + icon('calcheck') + esc(t('ap_cal')) + '</button>' +
-      '<a class="btn primary block lg" href="#appts" data-reset-book>' + esc(t('ap_mine')) + '</a></div>';
-  }
-  function joinWait() {
-    const m = BK.me();
-    if (!m) return signIn(t('si_wait'), joinWait);
-    BK.joinWait({ name: m.name, phone: m.phone, doctor: B.doc, date: B.date });
-    sheet('<div class="sh-ic ok">' + icon('bell') + '</div><h2>' + esc(t('wl_done')) + '</h2><p class="muted">' + esc(t('wl_done_d')) + '</p><button class="btn primary block lg" type="button" data-close>' + esc(t('ok')) + '</button>');
+  function sendAsk(f) {
+    const q = f.q.value.trim(), err = f.querySelector('.err');
+    if (q.length < 8) { err.textContent = t('wd_ask_short'); f.q.focus(); return; }
+    BK.ask(q); f.q.value = '';
+    sheet('<div class="sh-ic ok">' + icon('check') + '</div><h2>' + esc(t('wd_ask_done')) + '</h2><p class="muted">' + esc(t('wd_ask_done_d')) + '</p><button class="btn primary block lg" type="button" data-close>' + esc(t('ok')) + '</button>');
   }
 
   /* =========================================================
@@ -301,7 +283,8 @@
     }
     const w = BK.wallet(m.phone), vs = BK.myVouchers(m.phone).sort((a, b) => (a.used - b.used) || b.t - a.t);
     h += '<section class="wallet"><small>' + esc(t('pt_balance')) + '</small><b>' + num(w.points) + '<span> ' + esc(t('pts_word')) + '</span></b>' + progress(w.points) + '</section>';
-    h += '<div class="earn-ways"><div>' + icon('calcheck') + '<span>' + esc(t('pt_visit')) + '</span><b dir="ltr">+' + RW.perVisit + '</b></div><a href="#rate">' + icon('star') + '<span>' + esc(t('pt_rate')) + '</span><b dir="ltr">+' + RW.perRating + '</b></a></div>';
+    h += '<div class="earn-ways"><div>' + icon('calcheck') + '<span>' + esc(t('pt_visit')) + '</span><b dir="ltr">+' + RW.perVisit + '</b></div><a href="#rate">' + icon('star') + '<span>' + esc(t('pt_rate')) + '</span><b dir="ltr">+' + RW.perRating + '</b></a>' +
+      '<a href="#wed">' + icon('help') + '<span>' + esc(t('pt_weekly')) + '</span><b dir="ltr">+' + RW.perWeekly + '</b></a></div>';
     if (vs.length) h += '<h2 class="sec">' + esc(t('pt_vouchers')) + '</h2><div class="vlist">' + vs.map(v => {
       const rw = BK.reward(v.reward), st = v.used ? 'used' : v.expires < Date.now() ? 'exp' : 'ok';
       return '<button type="button" class="vrow ' + st + '" data-v="' + esc(v.code) + '">' + icon('ticket') + '<span><b>' + esc(L(rw.title)) + '</b><small dir="ltr">' + esc(v.code) + '</small></span><span class="chip ' + (st === 'ok' ? 'ok' : 'mute') + '">' + esc(t('v_' + st)) + '</span></button>';
@@ -354,16 +337,20 @@
   }
 
   /* ---------- router and events ---------- */
-  const ROUTES = { home, appts, book, rate, points };
+  let param = null;
+  const ROUTES = { home, articles: articlesPage, a: () => articleView(param), news: newsPage, wed, rate, points };
+  const NAV_OF = { a: 'articles' };
   function render() {
     (ROUTES[route] || home)();
-    document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', String(a.dataset.nav === route)));
+    const nav = NAV_OF[route] || route;
+    document.querySelectorAll('[data-nav]').forEach(a => a.setAttribute('aria-current', String(a.dataset.nav === nav)));
   }
   function go() {
-    const r = (location.hash || '#home').slice(1);
+    const parts = (location.hash || '#home').slice(1).split('/');
     const prev = route;
-    route = ROUTES[r] ? r : 'home';
-    if (route === 'book' && prev !== 'book') B = { step: 1, sp: 'all', doc: null, date: null, time: null, done: null };
+    route = ROUTES[parts[0]] ? parts[0] : 'home';
+    param = parts[1] ? decodeURIComponent(parts[1]) : null;
+    if (route !== 'a') lastRead = null;
     if (route === 'rate' && prev !== 'rate') RT = { stars: 0, tags: [], note: '', done: null };
     render(); window.scrollTo(0, 0);
   }
@@ -373,16 +360,11 @@
     const d = el.dataset;
     if (d.signin !== undefined) return signIn();
     if (d.care !== undefined) return care();
-    if (d.cancel) return cancelFlow(d.cancel);
-    if (d.ics) { const a = BK.byId(d.ics); BK.download(BK.ics(a), 'appointment-' + a.id + '.ics', 'text/calendar'); return toast(t('cal_done')); }
-    if (d.bstep) { e.preventDefault(); B.step = +d.bstep; if (B.step < 3) B.done = null; render(); window.scrollTo(0, 0); return; }
-    if (d.sp) { B.sp = d.sp; return render(); }
-    if (d.doc) { if (B.doc !== d.doc) { B.date = null; B.time = null; } B.doc = d.doc; B.step = 2; render(); window.scrollTo(0, 0); return; }
-    if (d.day) { B.date = d.day; B.time = null; return render(); }
-    if (d.slot) { B.time = d.slot; B.step = 3; render(); window.scrollTo(0, 0); return; }
-    if (d.wait !== undefined) return joinWait();
-    if (el.id === 'bkGo') return doBook();
-    if (d.resetBook !== undefined) { B = { step: 1, sp: 'all', doc: null, date: null, time: null, done: null }; return; }
+    if (d.af) { AF = d.af; return render(); }
+    if (d.nf) { NF = d.nf; return render(); }
+    if (d.seenews) { BK.seeNews(d.seenews); return; }
+    if (d.vote) return doVote(+d.vote);
+    if (d.video !== undefined) return toast(t('wd_video_toast'));
     if (d.star) { const n = +d.star; const v = document.getElementById('rtNote'); if (v) RT.note = v.value; RT.stars = n; render(); const s = view.querySelector('[data-star="' + n + '"]'); if (s) s.focus({ preventScroll: true }); return; }
     if (d.tag) { const v = document.getElementById('rtNote'); if (v) RT.note = v.value; RT.tags = RT.tags.includes(d.tag) ? RT.tags.filter(x => x !== d.tag) : RT.tags.concat(d.tag); el.setAttribute('aria-pressed', String(RT.tags.includes(d.tag))); return; }
     if (el.id === 'rtGo') return sendRating();
@@ -392,11 +374,14 @@
     if (d.v) return voucher(d.v);
   });
   view.addEventListener('input', e => { if (e.target.id === 'rtNote') RT.note = e.target.value; });
+  view.addEventListener('submit', e => { if (e.target.id === 'askF') { e.preventDefault(); sendAsk(e.target); } });
 
   // keep the page fresh when the staff page changes something in another tab or frame
   window.addEventListener('storage', e => {
     if (!e.key || !e.key.startsWith(Store.PREFIX) || document.querySelector('.sheet-wrap')) return;
-    if (route === 'home' || route === 'appts' || route === 'points') render();
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA/.test(a.tagName) && a.value) return; // don't wipe what the patient is typing
+    if (route !== 'rate') render();
   });
 
   window.addEventListener('hashchange', go);
